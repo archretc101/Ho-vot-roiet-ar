@@ -5,16 +5,16 @@
 <style>body{margin:0;font:16px system-ui}#tip{position:fixed;bottom:2%;left:5%;width:90%;text-align:center;z-index:10000;color:white;pointer-events:none}span{display:inline-block;background:#103e36ed;padding:12px 18px;border-radius:16px}</style>
 <script src="aframe.js"></script>
 <script src="mindar-image-aframe.prod.js"></script>
-</head><body>
+</head><body><label style="position:fixed;right:10px;top:10px;z-index:10001;border-radius:18px;padding:8px 14px;background:#501456ee;color:white;font-size:14px">ฐาน <input style="vertical-align:middle;width:95px;accent-color:#f9c967" type="range" min="35" max="95" value="65" id="width"> <b id="pct">65%</b></label>
 <div id="tip"><span id="msg">อนุญาตให้ใช้กล้อง แล้วส่องภาพให้เต็มกรอบ</span></div>
 <script>
 const say=t=>document.getElementById('msg').textContent=t;
 if(!window.isSecureContext || location.protocol==='file:')say('กรุณาเปิดผ่านลิงก์ HTTPS ของเว็บไซต์');
 else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลดระบบ AR ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต');
 else AFRAME.registerComponent('fit-building',{init(){
-const scene=this.el.sceneEl, target=this.el.parentEl.parentEl;
+const scene=this.el.sceneEl, target=this.el.closest('[mindar-image-target]');
 let ready=false,found=false;
-function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
+function update(){say(!ready?'กำลังโหลดโมเดล…':found?'ถอยกล้องแล้วมองเฉียงเพื่อดูทั้งหอ':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
 target.addEventListener('targetFound',()=>{found=true;update()});
 target.addEventListener('targetLost',()=>{found=false;update()});
 scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
@@ -23,9 +23,47 @@ this.el.addEventListener('model-loaded',()=>{
 const mesh=this.el.getObject3D('mesh');
 const copy=mesh.clone(true);copy.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(copy,true),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
 if(!size.length())return say('ไม่พบขนาดโมเดล');
-const s=.44/Math.max(size.x,size.z,size.y*.65);
+const baseWidth=Math.max(size.x,size.z);
+const slider=document.getElementById('width');
+const resize=()=>{
+const s=Number(slider.value)/100/baseWidth;
+document.getElementById('pct').textContent=slider.value+'%';
 this.el.object3D.scale.setScalar(s);
 this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+};
+slider.oninput=resize;resize();
+const palette=['#734038','#363437','#ac8657','#181921','#66209b','#a5ded1','#d69b25'];
+const parts=[];
+mesh.traverse(o=>{if(o.isMesh)parts.push(o)});
+for(const o of parts){
+ const g=o.geometry,v=g.attributes.position,ix=g.index;
+ const bb=new THREE.Box3(),pt=new THREE.Vector3();
+ for(let j=0;j<(ix?ix.count:v.count);j++)bb.expandByPoint(pt.fromBufferAttribute(v,ix?ix.getX(j):j));
+ const mid=bb.getCenter(new THREE.Vector3()),dims=bb.getSize(new THREE.Vector3());
+ const k=['CinderBlock','AsphaltNew','PolishedConcreteOld','ConcreteAggregateSmoke','ColorK06','ColorH06','defaultmaterial'].indexOf(o.material.name.replace(/[ _]/g,''));
+ if(k<0)continue;
+ const color=k===3&&dims.y>5?'#47434a':palette[k];
+ o.material=new THREE.MeshStandardMaterial({color,roughness:.68,metalness:.04,side:THREE.DoubleSide,emissive:color,emissiveIntensity:.18});
+ if(k===3&&dims.y<4){
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(.035,dims.y,.06),o.material);
+  bar.position.copy(mid);bar.rotation.y=Math.atan2(mid.x-2.866,mid.z+2.866);
+  bar.translateZ(.012);o.add(bar);
+ }
+ if(k===4){
+  const trim=new THREE.MeshBasicMaterial({color:0xe3ad66});
+  for(let j=0;j<8;j++){
+   const a=j*Math.PI/4;
+   for(const r of [2.57,2.78]){
+    const line=new THREE.Mesh(new THREE.BoxGeometry(2*r*Math.tan(Math.PI/8),.009,.024),trim);
+    line.position.set(mid.x+r*Math.sin(a),bb.max.y+.007,mid.z+r*Math.cos(a));line.rotation.y=a;o.add(line)
+   }
+   for(let l=-4;l<=4;l++){
+    const dot=new THREE.Mesh(new THREE.BoxGeometry(.062,.01,.062),trim);
+    dot.position.set(mid.x+2.675*Math.sin(a),bb.max.y+.01,mid.z+2.675*Math.cos(a));dot.rotation.y=a;dot.translateX(l*.235);dot.rotation.y+=Math.PI/4;o.add(dot)
+   }
+  }
+ }
+}
 ready=true;update()
 });
 }});
@@ -33,5 +71,5 @@ ready=true;update()
 <a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity mindar-image-target="targetIndex: 0">
-<a-entity rotation="30 0 0" position="0 -0.35 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity>
-</a-entity></a-scene><button style="position:fixed;right:10px;top:10px;z-index:10000;border:0;border-radius:20px;padding:9px 14px;background:#501456;color:white" onclick="this.up=!this.up;document.querySelector('[fit-building]').parentEl.setAttribute('rotation',{x:this.up?90:30,y:0,z:0});this.textContent=this.up?'มุมหน้าปก':'ตั้งบนโต๊ะ'">ตั้งบนโต๊ะ</button></body></html>
+<a-entity rotation="90 0 0" position="0 -0.08 0"><a-entity rotation="0 145 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity></a-entity>
+</a-entity></a-scene></body></html>
