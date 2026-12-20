@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>หอโหวด ๑๐๑ • Roi Et AR</title>
+<style>body{margin:0;font:16px system-ui}#tip{position:fixed;bottom:2%;left:5%;width:90%;text-align:center;z-index:10000;color:white;pointer-events:none}span{display:inline-block;background:#103e36ed;padding:12px 18px;border-radius:16px}</style>
+<script src="aframe.js"></script>
+<script src="mindar-image-aframe.prod.js"></script>
+</head><body>
+<div id="tip"><span id="msg">อนุญาตให้ใช้กล้อง แล้วส่องภาพให้เต็มกรอบ</span></div>
+<script>
+const say=t=>document.getElementById('msg').textContent=t;
+if(!window.isSecureContext || location.protocol==='file:')say('กรุณาเปิดผ่านลิงก์ HTTPS ของเว็บไซต์');
+else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลดระบบ AR ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต');
+else AFRAME.registerComponent('fit-building',{init(){
+const scene=this.el.sceneEl, target=this.el.parentEl.parentEl;
+let ready=false,found=false;
+function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
+target.addEventListener('targetFound',()=>{found=true;update()});
+target.addEventListener('targetLost',()=>{found=false;update()});
+scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
+this.el.addEventListener('model-error',()=>say('โหลด model.glb ไม่สำเร็จ กรุณาตรวจสอบไฟล์'));
+this.el.addEventListener('model-loaded',()=>{
+const mesh=this.el.getObject3D('mesh');
+const copy=mesh.clone(true);copy.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(copy,true),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+if(!size.length())return say('ไม่พบขนาดโมเดล');
+const s=.44/Math.max(size.x,size.z,size.y*.65);
+this.el.object3D.scale.setScalar(s);
+this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+ready=true;update()
+});
+}});
+</script>
+<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+<a-entity mindar-image-target="targetIndex: 0">
+<a-entity rotation="30 0 0" position="0 -0.35 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity>
+</a-entity></a-scene><button style="position:fixed;right:10px;top:10px;z-index:10000;border:0;border-radius:20px;padding:9px 14px;background:#501456;color:white" onclick="this.up=!this.up;document.querySelector('[fit-building]').parentEl.setAttribute('rotation',{x:this.up?90:30,y:0,z:0});this.textContent=this.up?'มุมหน้าปก':'ตั้งบนโต๊ะ'">ตั้งบนโต๊ะ</button></body></html>
