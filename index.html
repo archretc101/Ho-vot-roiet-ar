@@ -14,7 +14,7 @@ else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลด�
 else AFRAME.registerComponent('fit-building',{init(){
 const scene=this.el.sceneEl, target=this.el.closest('[mindar-image-target]');
 let ready=false,found=false;
-function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑ • วางกล่องราบ':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
+function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑ • วางกล่องราบ':'ส่องภาพหอโหวดกลางกล่อง • V5')}
 target.addEventListener('targetFound',()=>{found=true;update()});
 target.addEventListener('targetLost',()=>{found=false;update()});
 scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
@@ -26,7 +26,7 @@ if(!size.length())return say('ไม่พบขนาดโมเดล');
 const baseWidth=Math.max(size.x,size.z);
 const slider=document.getElementById('width');
 const resize=()=>{
-const s=Number(slider.value)/100/baseWidth;
+const s=Number(slider.value)/100/baseWidth*(1179/819);
 document.getElementById('pct').textContent=slider.value+'%';
 this.el.object3D.scale.setScalar(s);
 this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);
@@ -103,7 +103,7 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
   const {p,q,s,pos,rot,scale,out}=this;
   // MindAR assigns a fresh matrix per observation. Keep its data separate from the rendered pose.
   if(obj.matrix!==out){
-   obj.matrix.decompose(p,q,s);
+   obj.matrix.decompose(p,q,s);p.set(0,151/819,0).applyMatrix4(obj.matrix);
    q.normalize();
    if(!Number.isFinite(p.x+p.y+p.z+q.w+s.x)||s.x<=0){this.active=false;return}
    // Center the anchor, then rebuild an orthogonal frame. Keep the cover heading.
@@ -136,7 +136,7 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
  }
 });
 </script>
-<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no; missTolerance: 2; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./howot-v5.mind; uiScanning: no; missTolerance: 2; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity steady-cover mindar-image-target="targetIndex: 0">
 <a-entity rotation="90 0 0" position="0 0 0"><a-entity rotation="0 145 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity></a-entity>
