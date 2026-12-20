@@ -5,7 +5,7 @@
 <style>body{margin:0;font:16px system-ui}#tip{position:fixed;bottom:2%;left:5%;width:90%;text-align:center;z-index:10000;color:white;pointer-events:none}span{display:inline-block;background:#103e36ed;padding:12px 18px;border-radius:16px}</style>
 <script src="aframe.js"></script>
 <script src="mindar-image-aframe.prod.js"></script>
-</head><body><label style="position:fixed;right:10px;top:10px;z-index:10001;border-radius:18px;padding:8px 14px;background:#501456ee;color:white;font-size:14px">ฐาน <input style="vertical-align:middle;width:95px;accent-color:#f9c967" type="range" min="35" max="95" value="60" id="width"> <b id="pct">60%</b></label>
+</head><body><button id="level" style="position:fixed;top:10px;left:6px;z-index:10002;padding:9px;border:0;border-radius:18px;font:13px system-ui;color:white;background:#501456">ล็อกแนวดิ่ง</button><label style="position:fixed;right:10px;top:10px;z-index:10001;border-radius:18px;padding:8px 14px;background:#501456ee;color:white;font-size:14px">ฐาน <input style="vertical-align:middle;width:74px;accent-color:#f9c967" type="range" min="35" max="95" value="60" id="width"> <b id="pct">60%</b></label>
 <div id="tip"><span id="msg">อนุญาตให้ใช้กล้อง แล้วส่องภาพให้เต็มกรอบ</span></div>
 <script>
 const say=t=>document.getElementById('msg').textContent=t;
@@ -14,7 +14,7 @@ else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลด�
 else AFRAME.registerComponent('fit-building',{init(){
 const scene=this.el.sceneEl, target=this.el.closest('[mindar-image-target]');
 let ready=false,found=false;
-function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
+function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑ • วางกล่องราบ':'ส่องหน้าปกหอโหวด ๑๐๑ ให้เห็นครบทั้งภาพ')}
 target.addEventListener('targetFound',()=>{found=true;update()});
 target.addEventListener('targetLost',()=>{found=false;update()});
 scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
@@ -67,9 +67,32 @@ for(const o of parts){
 ready=true;update()
 });
 }});
+const lockBtn=document.getElementById('level');
+const sensor=window.DeviceOrientationEvent;
+let gravity=null;
+function onLevelReading(e){
+ if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
+ const rad=Math.PI/180,b=e.beta*rad,g=e.gamma*rad;
+ const a=(screen.orientation?.angle??window.orientation??0)*rad;
+ const x=-Math.sin(g)*Math.cos(b),y=Math.sin(b);
+ gravity=new THREE.Vector3(x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),Math.cos(b)*Math.cos(g)).normalize();
+ lockBtn.textContent='ล็อกแล้ว ✓';lockBtn.style.background='#155741';
+}
+function listen(){
+ window.addEventListener('deviceorientation',onLevelReading);
+ setTimeout(()=>{if(!gravity)lockBtn.textContent='ใช้ภาพ • ลองอีกครั้ง'},2500)
+}
+lockBtn.onclick=async()=>{
+ try{
+ if(sensor?.requestPermission && await sensor.requestPermission()!=='granted')throw Error();
+ listen()
+ }catch{lockBtn.textContent='ใช้ภาพ • ไม่อนุญาต'}
+};
+if(sensor&&!sensor.requestPermission)listen();
+if(!sensor)lockBtn.textContent='ใช้ภาพ';
 if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
  init(){
-  this.out=new THREE.Matrix4();
+  this.up=new THREE.Vector3();this.side=new THREE.Vector3();this.forward=new THREE.Vector3();this.basis=new THREE.Matrix4();this.out=new THREE.Matrix4();
   this.pos=new THREE.Vector3();this.rot=new THREE.Quaternion();this.scale=new THREE.Vector3();
   this.p=new THREE.Vector3();this.q=new THREE.Quaternion();this.s=new THREE.Vector3();
   this.el.addEventListener('targetLost',()=>{this.active=false});
@@ -83,26 +106,38 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
    obj.matrix.decompose(p,q,s);
    q.normalize();
    if(!Number.isFinite(p.x+p.y+p.z+q.w+s.x)||s.x<=0){this.active=false;return}
+   // Center the anchor, then rebuild an orthogonal frame. Keep the cover heading.
+   const up=this.up,side=this.side,forward=this.forward;
+   if(gravity)up.copy(gravity);
+   else{
+    up.set(0,0,1).applyQuaternion(q);
+    up.set(0,Math.max(0,up.y),Math.max(.01,up.z)).normalize();
+   }
+   side.set(1,0,0).applyQuaternion(q).projectOnPlane(up);
+   if(side.lengthSq()<.01)return;
+   side.normalize();forward.crossVectors(up,side).normalize();
+   q.setFromRotationMatrix(this.basis.makeBasis(side,forward,up)).normalize();
+   s.setScalar((s.x+s.y)*.5);
    if(!this.active||dt>400){pos.copy(p);rot.copy(q);scale.copy(s);this.active=true}
   }
   const step=Math.min(80,Math.max(1,dt||16));
   function gain(error,dead,fast,slowMs){
    if(error<=dead)return 0;
    const u=Math.min(1,(error-dead)/fast);
-   const tau=34+(slowMs-34)*(1-u)*(1-u);
+   const tau=12+(slowMs-12)*(1-u)*(1-u);
    return (1-Math.exp(-step/tau))*(1-dead/error)
   }
   const w=scale.x;
-  pos.lerp(p,gain(pos.distanceTo(p)/w,.003,.065,140));
-  rot.slerp(q,gain(rot.angleTo(q),.006,.115,235));
+  pos.lerp(p,gain(pos.distanceTo(p)/w,.0015,.028,75));
+  rot.slerp(q,gain(rot.angleTo(q),.003,.06,100));
   scale.lerp(s,gain(scale.distanceTo(s)/w,.002,.06,150));
   obj.matrix=out.compose(pos,rot,scale);
   obj.matrixWorldNeedsUpdate=true;
  }
 });
 </script>
-<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no; missTolerance: 7; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no; missTolerance: 2; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity steady-cover mindar-image-target="targetIndex: 0">
-<a-entity rotation="90 0 0" position="0 -0.08 0"><a-entity rotation="0 145 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity></a-entity>
+<a-entity rotation="90 0 0" position="0 0 0"><a-entity rotation="0 145 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity></a-entity>
 </a-entity></a-scene></body></html>
