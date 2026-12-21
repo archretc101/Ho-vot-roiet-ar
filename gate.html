@@ -14,9 +14,46 @@ else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลด�
 else AFRAME.registerComponent('fit-building',{init(){
 const scene=this.el.sceneEl, target=this.el.closest('[mindar-image-target]');
 let picture=false,ready=false,found=false;
-function update(){say(!ready?'กำลังโหลดโมเดล…':found?(picture?'ประตูสาเกตนคร • ภาพประกอบ':'ประตูสาเกตนคร • ใช้สองนิ้วซูม'):'ส่องภาพกลางกล่อง • ประตูสาเกตนคร')}
+const yaw=this.el.parentEl.object3D,home=this.el.parentEl.parentEl.object3D,base=yaw.rotation.y;
+const viewer=new THREE.Group(),pivot=new THREE.Group();
+viewer.add(pivot);viewer.visible=false;scene.object3D.add(viewer);
+const btn=document.createElement('button');
+btn.id='hold';btn.hidden=true;btn.style.cssText='position:fixed;right:10px;top:60px;z-index:10005;border:0;border-radius:20px;background:#155741;color:white;font:14px system-ui;padding:9px 14px';
+document.body.append(btn);
+let held=false,seen=false,drag=null,pitch=.42,ratio=1;
+const part=this.el.object3D;
+function layout(){
+ if(!held)return;
+ const mat=scene.camera.projectionMatrix.elements;
+ const w=scene.canvas.clientWidth,h=scene.canvas.clientHeight;
+ const ww=Math.min(w,innerWidth)/w,hh=Math.min(h,innerHeight)/h;
+ const z=Math.sqrt(Math.max(.1,scene.camera.near)*scene.camera.far);
+ viewer.position.set(z*mat[8]/mat[0],z*mat[9]/mat[5],-z);
+ viewer.scale.setScalar(z*Math.min(.72*ww/mat[0],.60*hh/mat[5])/ratio);
+ viewer.rotation.x=picture?Math.PI/2:pitch;
+ pivot.position.y=picture?0:-part.position.y/2;
+ if(!picture)pivot.position.y=-height8*part.scale.x/2;
+}
+let height8=0;
+function hold(value){
+ held=value;
+ if(value){
+  pivot.add(yaw);viewer.visible=true;layout()
+ }else{home.add(yaw);viewer.visible=false;seen=found}
+ update()
+}
+btn.onclick=()=>hold(!held);
+window.addEventListener('resize',()=>setTimeout(layout,250));
+function update(){
+ if(ready&&found)seen=true;
+ btn.hidden=!ready||(!found&&!held);
+ btn.textContent=held?'กลับไปส่องกล่อง':'ดูต่อโดยไม่ใช้กล่อง';
+ const level=document.getElementById('level');
+ level.hidden=held||picture;
+ say(!ready?'กำลังโหลด…':held?'กลางจอ • ลากหมุน · สองนิ้วซูม':found?'บนกล่อง • ลากหมุน · สองนิ้วซูม':'ส่องภาพกลางกล่อง • '+document.title.split(' •')[0]);
+}
 target.addEventListener('targetFound',()=>{found=true;update()});
-target.addEventListener('targetLost',()=>{found=false;update()});
+target.addEventListener('targetLost',()=>{found=false;if(seen&&ready&&!held)hold(true);else update()});
 scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
 const showPicture=()=>{
  picture=true;document.querySelector('label').style.display='none';document.getElementById('level').style.display='none';
@@ -25,26 +62,33 @@ const showPicture=()=>{
  const card=new THREE.Mesh(new THREE.PlaneGeometry(1.04,1.56),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
  card.rotation.x=-Math.PI/2;
  const slider=document.getElementById('width');
- const resize=()=>card.scale.setScalar(+slider.value/60);
+ const resize=()=>{card.scale.setScalar(+slider.value/60);layout()};
  const surface=document.createElement('div');
 surface.style.cssText='position:fixed;inset:0;z-index:9998;touch-action:none;user-select:none;-webkit-user-select:none';
 document.body.append(surface);
 let initial=0,startSize=60;
 const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 function begin(e){
+ drag=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null;
  initial=e.touches.length===2?distance(e.touches):0;
  startSize=+slider.value;
  if(initial)e.preventDefault()
 }
 for(const name of ['touchstart','touchend','touchcancel'])surface.addEventListener(name,begin,{passive:false});
 surface.addEventListener('touchmove',e=>{
+ if(e.touches.length===1&&drag){
+  e.preventDefault();const t=e.touches[0];
+  yaw.rotation.y+=(t.clientX-drag[0])*Math.PI*2/innerWidth;
+  if(held&&!picture){pitch=Math.max(-.2,Math.min(1.5,pitch+(t.clientY-drag[1])*.008));layout()}
+  drag=[t.clientX,t.clientY];return
+ }
  if(e.touches.length!==2||initial<2)return;
  e.preventDefault();
  slider.value=Math.round(startSize*distance(e.touches)/initial);
  resize()
 },{passive:false});
 surface.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
-document.getElementById('resetSize').onclick=()=>{slider.value=60;resize()};
+document.getElementById('resetSize').onclick=()=>{slider.value=60;yaw.rotation.y=base;pitch=.42;resize()};
 
 card.position.y=.006;
  this.el.setObject3D('illustration',card);ready=true;update()
@@ -56,13 +100,13 @@ this.el.addEventListener('model-loaded',()=>{
 const mesh=this.el.getObject3D('mesh');
 const copy=mesh.clone(true);copy.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(copy,true),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
 if(!size.length())return say('ไม่พบขนาดโมเดล');
-const baseWidth=Math.max(size.x,size.z);
+height8=size.y;ratio=size.length()/2*.6*(1179/819)/Math.max(size.x,size.z);const baseWidth=Math.max(size.x,size.z);
 const slider=document.getElementById('width');
 const resize=()=>{
 const s=Number(slider.value)/100/baseWidth*(1179/819);
 document.getElementById('pct').textContent=slider.value+'%';
 this.el.object3D.scale.setScalar(s);
-this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);layout();
 };
 slider.oninput=resize;resize();
 const surface=document.createElement('div');
@@ -71,19 +115,26 @@ document.body.append(surface);
 let initial=0,startSize=60;
 const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 function begin(e){
+ drag=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null;
  initial=e.touches.length===2?distance(e.touches):0;
  startSize=+slider.value;
  if(initial)e.preventDefault()
 }
 for(const name of ['touchstart','touchend','touchcancel'])surface.addEventListener(name,begin,{passive:false});
 surface.addEventListener('touchmove',e=>{
+ if(e.touches.length===1&&drag){
+  e.preventDefault();const t=e.touches[0];
+  yaw.rotation.y+=(t.clientX-drag[0])*Math.PI*2/innerWidth;
+  if(held&&!picture){pitch=Math.max(-.2,Math.min(1.5,pitch+(t.clientY-drag[1])*.008));layout()}
+  drag=[t.clientX,t.clientY];return
+ }
  if(e.touches.length!==2||initial<2)return;
  e.preventDefault();
  slider.value=Math.round(startSize*distance(e.touches)/initial);
  resize()
 },{passive:false});
 surface.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
-document.getElementById('resetSize').onclick=()=>{slider.value=60;resize()};
+document.getElementById('resetSize').onclick=()=>{slider.value=60;yaw.rotation.y=base;pitch=.42;resize()};
 
 ready=true;update()
 });
