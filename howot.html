@@ -5,7 +5,7 @@
 <style>body{margin:0;font:16px system-ui}#tip{position:fixed;bottom:2%;left:5%;width:90%;text-align:center;z-index:10000;color:white;pointer-events:none}span{display:inline-block;background:#103e36ed;padding:12px 18px;border-radius:16px}</style>
 <script src="aframe.js"></script>
 <script src="mindar-image-aframe.prod.js"></script>
-</head><body><a href="./" style="position:fixed;left:8px;top:60px;z-index:10004;background:#421444;color:white;text-decoration:none;font-size:14px;padding:8px 14px;border-radius:24px">‹ เลือกกล่อง</a><button id="level" style="position:fixed;top:10px;left:6px;z-index:10002;padding:9px;border:0;border-radius:18px;font:13px system-ui;color:white;background:#501456">ล็อกแนวดิ่ง</button><label style="position:fixed;right:10px;top:10px;z-index:10001;border-radius:18px;padding:8px 14px;background:#501456ee;color:white;font-size:14px">ฐาน <input style="vertical-align:middle;width:74px;accent-color:#f9c967" type="range" min="35" max="95" value="60" id="width"> <b id="pct">60%</b></label>
+</head><body><a href="./" style="position:fixed;left:8px;top:60px;z-index:10004;background:#421444;color:white;text-decoration:none;font-size:14px;padding:8px 14px;border-radius:24px">‹ เลือกกล่อง</a><button id="level" style="position:fixed;top:10px;left:6px;z-index:10002;padding:9px;border:0;border-radius:18px;font:13px system-ui;color:white;background:#501456">โหมดถือกล่อง</button><label style="position:fixed;right:10px;top:10px;z-index:10001;border-radius:18px;padding:8px 14px;background:#501456ee;color:white;font-size:14px"><input aria-label="ขนาดโมเดล" style="vertical-align:middle;width:56px;accent-color:#f9c967" type="range" min="20" max="180" value="60" id="width"> <b id="pct">60%</b> <button id="resetSize" type="button" style="background:none;border:0;color:white;font-size:18px" aria-label="คืนขนาด 60%">↺</button></label>
 <div id="tip"><span id="msg">อนุญาตให้ใช้กล้อง แล้วส่องภาพให้เต็มกรอบ</span></div>
 <script>
 const say=t=>document.getElementById('msg').textContent=t;
@@ -14,7 +14,7 @@ else if(!window.AFRAME || !AFRAME.components['mindar-image'])say('โหลด�
 else AFRAME.registerComponent('fit-building',{init(){
 const scene=this.el.sceneEl, target=this.el.closest('[mindar-image-target]');
 let ready=false,found=false;
-function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑ • วางกล่องราบ':'ส่องภาพกลางกล่อง • หอโหวด ๑๐๑')}
+function update(){say(!ready?'กำลังโหลดโมเดล…':found?'หอโหวด ๑๐๑ • ใช้สองนิ้วซูม':'ส่องภาพกลางกล่อง • หอโหวด ๑๐๑')}
 target.addEventListener('targetFound',()=>{found=true;update()});
 target.addEventListener('targetLost',()=>{found=false;update()});
 scene.addEventListener('arError',()=>say('โปรดเปิดใน Safari หรือ Chrome และอนุญาตให้ใช้กล้อง'));
@@ -32,6 +32,26 @@ this.el.object3D.scale.setScalar(s);
 this.el.object3D.position.set(-center.x*s,-box.min.y*s,-center.z*s);
 };
 slider.oninput=resize;resize();
+const surface=document.createElement('div');
+surface.style.cssText='position:fixed;inset:0;z-index:9998;touch-action:none;user-select:none;-webkit-user-select:none';
+document.body.append(surface);
+let initial=0,startSize=60;
+const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+function begin(e){
+ initial=e.touches.length===2?distance(e.touches):0;
+ startSize=+slider.value;
+ if(initial)e.preventDefault()
+}
+for(const name of ['touchstart','touchend','touchcancel'])surface.addEventListener(name,begin,{passive:false});
+surface.addEventListener('touchmove',e=>{
+ if(e.touches.length!==2||initial<2)return;
+ e.preventDefault();
+ slider.value=Math.round(startSize*distance(e.touches)/initial);
+ resize()
+},{passive:false});
+surface.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+document.getElementById('resetSize').onclick=()=>{slider.value=60;resize()};
+
 const palette=['#734038','#363437','#ac8657','#181921','#66209b','#a5ded1','#d69b25'];
 const parts=[];
 mesh.traverse(o=>{if(o.isMesh)parts.push(o)});
@@ -69,27 +89,30 @@ ready=true;update()
 }});
 const lockBtn=document.getElementById('level');
 const sensor=window.DeviceOrientationEvent;
-let gravity=null;
+let gravity=null,tableMode=false;
 function onLevelReading(e){
- if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
+ if(!tableMode||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
  const rad=Math.PI/180,b=e.beta*rad,g=e.gamma*rad;
  const a=(screen.orientation?.angle??window.orientation??0)*rad;
  const x=-Math.sin(g)*Math.cos(b),y=Math.sin(b);
  gravity=new THREE.Vector3(x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),Math.cos(b)*Math.cos(g)).normalize();
- lockBtn.textContent='ล็อกแล้ว ✓';lockBtn.style.background='#155741';
+ lockBtn.textContent='โหมดวางราบ';lockBtn.style.background='#155741';
 }
 function listen(){
  window.addEventListener('deviceorientation',onLevelReading);
- setTimeout(()=>{if(!gravity)lockBtn.textContent='ใช้ภาพ • ลองอีกครั้ง'},2500)
+ setTimeout(()=>{if(tableMode&&!gravity)lockBtn.textContent='ใช้ภาพ • ลองอีกครั้ง'},2500)
 }
+lockBtn.title='แตะเพื่อสลับโหมดถือกล่องและวางราบ';
 lockBtn.onclick=async()=>{
+ if(tableMode){tableMode=false;gravity=null;window.removeEventListener('deviceorientation',onLevelReading);lockBtn.textContent='โหมดถือกล่อง';lockBtn.style.background='#501456';return}
+ tableMode=true;
  try{
  if(sensor?.requestPermission && await sensor.requestPermission()!=='granted')throw Error();
  listen()
- }catch{lockBtn.textContent='ใช้ภาพ • ไม่อนุญาต'}
+ }catch{tableMode=false;lockBtn.textContent='ใช้ภาพ • ไม่อนุญาต'}
 };
-if(sensor&&!sensor.requestPermission)listen();
-if(!sensor)lockBtn.textContent='ใช้ภาพ';
+
+if(!sensor)lockBtn.disabled=true;
 if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
  init(){
   this.up=new THREE.Vector3();this.side=new THREE.Vector3();this.forward=new THREE.Vector3();this.basis=new THREE.Matrix4();this.out=new THREE.Matrix4();
@@ -111,7 +134,7 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
    if(gravity)up.copy(gravity);
    else{
     up.set(0,0,1).applyQuaternion(q);
-    up.set(0,Math.max(0,up.y),Math.max(.01,up.z)).normalize();
+    up.normalize();
    }
    side.set(1,0,0).applyQuaternion(q).projectOnPlane(up);
    if(side.lengthSq()<.01)return;
@@ -136,7 +159,7 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
  }
 });
 </script>
-<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./howot-v5.mind; uiScanning: no; missTolerance: 2; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./howot-v5.mind; uiScanning: no; missTolerance: 8; warmupTolerance: 2" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity steady-cover mindar-image-target="targetIndex: 0">
 <a-entity rotation="90 0 0" position="0 0 0"><a-entity rotation="0 145 0"><a-entity fit-building gltf-model="url(./model.glb)"></a-entity></a-entity></a-entity>
