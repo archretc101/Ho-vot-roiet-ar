@@ -117,5 +117,5 @@ if(window.AFRAME) AFRAME.registerComponent('steady-cover',{
 <a-scene xr-mode-ui="enabled: false" mindar-image="imageTargetSrc: ./box3.mind; uiScanning: no; missTolerance: 2; warmupTolerance: 4" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity steady-cover mindar-image-target="targetIndex: 0">
-<a-entity rotation="90 0 0" position="0 0 0"><a-entity rotation="0 0 0"><a-entity fit-building ></a-entity></a-entity></a-entity>
+<a-entity rotation="90 0 0" position="0 0 0"><a-entity rotation="0 -36 0"><a-entity fit-building ></a-entity></a-entity></a-entity>
 </a-entity></a-scene><script>window.addEventListener('pagehide',()=>document.querySelectorAll('video').forEach(v=>v.srcObject?.getTracks().forEach(t=>t.stop())));window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})</script></body></html>
